@@ -23,7 +23,8 @@ for e in get("/teams/6/schedule").get("events", []):
     me = next(c for c in comp["competitors"] if c["team"]["abbreviation"] == "DAL")
     op = next(c for c in comp["competitors"] if c is not me)
     g = {"id": e["id"], "date": e["date"], "home": me["homeAway"] == "home",
-         "opp": op["team"]["displayName"]}
+         "opp": op["team"]["displayName"],
+         "abbr": op["team"]["abbreviation"]}
     if comp["status"]["type"]["completed"]:
         g.update(us=score(me), them=score(op))
         games.append(g)
@@ -45,6 +46,7 @@ for g in games:
             r = dict(zip(labels, a["stats"]))
             made_att = lambda k: [num(x) for x in (r.get(k, "0-0").split("-") + ["0"])[:2]]
             g["players"].append({"name": a["athlete"]["displayName"],
+                "id": a["athlete"].get("id"),
                 "min": minutes(r.get("MIN")), "pts": num(r.get("PTS")),
                 "reb": num(r.get("REB")), "ast": num(r.get("AST")),
                 "fga": made_att("FG")[1], "fta": made_att("FT")[1]})

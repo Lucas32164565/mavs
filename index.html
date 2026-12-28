@@ -24,12 +24,17 @@ th button{all:unset;cursor:pointer;font-weight:600}
 th button:focus-visible{outline:2px solid var(--blue)}
 select{font:inherit;padding:8px;background:var(--card);color:var(--ink);border:1px solid var(--silver);width:100%}
 svg{vertical-align:middle}
+.face{width:40px;height:30px;object-fit:cover;vertical-align:middle;margin-right:8px}
+.logo{width:28px;height:28px;vertical-align:middle;margin-right:6px}
+.cover .logo{width:56px;height:56px}
+.cover .face{width:160px;height:117px}
+h1 .logo{width:44px;height:44px}
 .W{color:var(--win)}.L{color:var(--loss)}
 </style>
 </head>
 <body>
 <main>
-<h1>댈러스 선수 분석실</h1>
+<h1><img class="logo" src="https://a.espncdn.com/i/teamlogos/nba/500/dal.png" alt="" onerror="this.remove()">댈러스 선수 분석실</h1>
 <p id="stamp">자료를 불러오는 중입니다.</p>
 <div id="app" hidden>
   <section class="cover" id="cover"></section>
@@ -51,6 +56,9 @@ const day = (d, o={month:'long', day:'numeric', weekday:'short'}) => new Date(d)
 const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
 const yt = g => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(
   `Mavericks ${g.opp} highlights ${new Date(g.date).toLocaleDateString('en-US',{timeZone:'America/Chicago',month:'long',day:'numeric',year:'numeric'})}`);
+const hide = 'onerror="this.remove()"';
+const logo = a => a ? `<img class="logo" src="https://a.espncdn.com/i/teamlogos/nba/500/${esc(a.toLowerCase())}.png" alt="" ${hide}>` : '';
+const face = id => id ? `<img class="face" src="https://a.espncdn.com/i/headshots/nba/players/full/${esc(id)}.png" alt="" ${hide}>` : '';
 const cols = [['name','선수'],['gp','경기'],['min','출전(분)'],['pts','득점'],['reb','리바운드'],['ast','도움'],['ts','슛 효율'],['form','최근 5경기 득점']];
 let list = [], key = 'pts';
 
@@ -60,7 +68,7 @@ function spark(v){
     v.map((p,i)=>`<rect x="${i*16}" y="${24-p/max*22-1}" width="12" height="${p/max*22+1}" fill="var(--blue)"/>`).join('') + '</svg> ' + v.join(' ');
 }
 function show(p,k){
-  if(k==='name') return esc(p.name);
+  if(k==='name') return face(p.id) + esc(p.name);
   if(k==='gp') return p.gp;
   if(k==='ts') return p.ts.toFixed(1)+'%';
   if(k==='form') return spark(p.form);
@@ -79,28 +87,28 @@ $('players').onclick = e => { const k = e.target.dataset.k; if(k){ key = k; tabl
 
 fetch('data.json', {cache:'no-store'}).then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => {
   $('stamp').textContent = '마지막 갱신: ' + day(d.updated, {dateStyle:'medium', timeStyle:'short'});
-  $('next').innerHTML = d.upcoming.map(g=>`<tr><td>${day(g.date,{month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${g.home?'홈':'원정'}</td><td>${esc(g.opp)}</td></tr>`).join('') || '<tr><td>예정된 경기가 없습니다.</td></tr>';
+  $('next').innerHTML = d.upcoming.map(g=>`<tr><td>${day(g.date,{month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${g.home?'홈':'원정'}</td><td>${logo(g.abbr)}${esc(g.opp)}</td></tr>`).join('') || '<tr><td>예정된 경기가 없습니다.</td></tr>';
   $('app').hidden = false;
   const last = d.games.at(-1);
   if(!last){ $('cover').textContent = '아직 끝난 경기가 없습니다.'; return; }
   const score = p => p.pts + p.reb*1.2 + p.ast*1.5;
   const mvp = [...last.players].sort((a,b)=>score(b)-score(a))[0];
-  $('cover').innerHTML = `<div>${day(last.date)} ${last.home?'홈':'원정'} 경기, ${esc(last.opp)}</div>
+  $('cover').innerHTML = `<div>${day(last.date)} ${last.home?'홈':'원정'} 경기, ${logo(last.abbr)}${esc(last.opp)}</div>
     <div class="big">${last.us} : ${last.them}</div><div>${last.us>last.them?'승리':'패배'}</div>` +
-    (mvp ? `<h2>${esc(mvp.name)}</h2><div>${mvp.pts}점, ${mvp.reb}리바운드, ${mvp.ast}도움</div>` : '') +
+    (mvp ? `<h2>${esc(mvp.name)}</h2>${face(mvp.id)}<div>${mvp.pts}점, ${mvp.reb}리바운드, ${mvp.ast}도움</div>` : '') +
     `<a href="${yt(last)}" target="_blank" rel="noopener">유튜브에서 하이라이트 찾기</a>`;
   const by = {};
   d.games.forEach(g => g.players.forEach(p => (by[p.name] ??= []).push(p)));
   list = Object.entries(by).map(([name,g]) => {
     const m = k => avg(g.map(x=>x[k]));
     const tries = 2*(m('fga') + 0.44*m('fta'));
-    return {name, gp:g.length, min:m('min'), pts:m('pts'), reb:m('reb'), ast:m('ast'), ts: tries ? m('pts')/tries*100 : 0, form:g.slice(-5).map(x=>x.pts)};
+    return {name, id:g.at(-1).id, gp:g.length, min:m('min'), pts:m('pts'), reb:m('reb'), ast:m('ast'), ts: tries ? m('pts')/tries*100 : 0, form:g.slice(-5).map(x=>x.pts)};
   });
   table();
   $('a').innerHTML = $('b').innerHTML = list.map(p=>`<option>${esc(p.name)}</option>`).join('');
   if(list[1]) $('b').selectedIndex = 1;
   if(list.length){ compare(); $('a').onchange = $('b').onchange = compare; }
-  $('recent').innerHTML = d.games.slice(-10).reverse().map(g=>`<tr><td>${day(g.date)}</td><td>${esc(g.opp)}</td><td class="${g.us>g.them?'W':'L'}">${g.us>g.them?'승':'패'} ${g.us}:${g.them}</td><td><a href="${yt(g)}" target="_blank" rel="noopener" style="color:var(--blue)">하이라이트</a></td></tr>`).join('');
+  $('recent').innerHTML = d.games.slice(-10).reverse().map(g=>`<tr><td>${day(g.date)}</td><td>${logo(g.abbr)}${esc(g.opp)}</td><td class="${g.us>g.them?'W':'L'}">${g.us>g.them?'승':'패'} ${g.us}:${g.them}</td><td><a href="${yt(g)}" target="_blank" rel="noopener" style="color:var(--blue)">하이라이트</a></td></tr>`).join('');
 }).catch(()=>{ $('stamp').textContent = '자료를 불러오지 못했습니다. 사이트 주소로 접속했는지, GitHub Actions가 성공했는지 확인해 주세요.'; });
 </script>
 </body>
