@@ -3,7 +3,7 @@ on:
   push:
   workflow_dispatch:
   schedule:
-    - cron: "30 7 * * *"   # 한국 시간 매일 16:30
+    - cron: "17 * * * *"   # 매시간
 permissions:
   contents: read
   pages: write
