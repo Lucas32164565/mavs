@@ -24,6 +24,8 @@ th button{all:unset;cursor:pointer;font-weight:600}
 th button:focus-visible{outline:2px solid var(--blue)}
 select{font:inherit;padding:8px;background:var(--card);color:var(--ink);border:1px solid var(--silver);width:100%}
 svg{vertical-align:middle}
+.bad{color:var(--loss);font-weight:600;background:rgba(179,54,44,.12)}
+details{margin:8px 0}summary{cursor:pointer;font-weight:600}
 #recent td,#next td,#west td:nth-child(2),#west th:nth-child(2){text-align:left}
 .me{font-weight:600;background:rgba(0,83,140,.18)}
 .face{width:40px;height:30px;object-fit:cover;vertical-align:middle;margin-right:8px}
@@ -53,8 +55,13 @@ h1 .logo{width:44px;height:44px}
   <h2>팀 진단</h2><div class="box"><table id="team"></table></div>
   <p>리그 순위가 아니라, 댈러스가 치른 경기에서 상대 팀과 비교한 값입니다. 보완 방향은 정해 둔 참고 문구입니다.</p>
   <h2>선수 심화 지표</h2><div class="box"><table id="deep"></table></div>
+  <p>빨간색은 팀 평균보다 낮은 값입니다. 5경기 이상, 평균 10분 이상 뛴 선수만 표시합니다.</p>
+  <details><summary>계산식과 근거</summary>
+    <p>USG% = 100 × (야투 시도 + 0.44×자유투 시도 + 실책) × (팀 출전시간÷5) ÷ (선수 출전시간 × 팀의 같은 합계)<br>eFG% = (야투 성공 + 0.5×3점 성공) ÷ 야투 시도<br>TS% = 득점 ÷ (2 × (야투 시도 + 0.44×자유투 시도))<br>3점 시도 비중 = 3점 시도 ÷ 야투 시도, 자유투 유도 = 자유투 시도 ÷ 야투 시도</p>
+    <p>출처: <a href="https://www.basketball-reference.com/about/glossary.html">Basketball-Reference 용어집</a>. 0.44는 추정 계수입니다. 출전시간이 분 단위 자료라 공식 기록과 조금 다를 수 있습니다.</p></details>
+  <details><summary>검산용 누적 원자료</summary><div style="overflow-x:auto"><table id="proof"></table></div></details>
   <h2>공 점유와 효율</h2><div class="box" id="quad"></div>
-  <p>오른쪽일수록 공격을 많이 맡고, 위쪽일수록 효율이 높습니다. 평균 10분 이상 선수만 표시합니다.</p>
+  <p>가로 기준선은 팀 TS%, 세로 기준선은 표시된 선수의 평균 USG%입니다. 평균 10분 이상 선수만 표시합니다. 해석은 공격 기록만 본 참고 문구입니다.</p>
   <h2>다음 경기 (한국 시간)</h2><div class="box"><table id="next"></table></div>
 </div>
 </main>
@@ -110,16 +117,33 @@ function extra(d){
   const by = {};
   games.forEach(g=>{ const t = tot(g.players); g.players.forEach(p=>(by[p.name] ??= []).push({p,t})); });
   const deep = Object.entries(by).map(([name,l])=>{ const p = tot(l.map(x=>x.p)), ast = sum(l.map(x=>x.p),'ast');
-    return {name, mpg:p.min/l.length, usg:100*div(l.reduce((s,x)=>s+plays(x.p)*x.t.min/5,0), l.reduce((s,x)=>s+x.p.min*plays(x.t),0)),
+    return {name, gp:l.length, p, ast, ppg:p.pts/l.length, mpg:p.min/l.length, usg:100*div(l.reduce((s,x)=>s+plays(x.p)*x.t.min/5,0), l.reduce((s,x)=>s+x.p.min*plays(x.t),0)),
       ts:100*div(p.pts,2*(p.fga+.44*p.fta)), efg:100*div(p.fgm+.5*p.tpm,p.fga), three:100*div(p.tpa,p.fga), ftr:100*div(p.fta,p.fga), at:div(ast,p.to)}; }).sort((a,b)=>b.usg-a.usg);
-  $('deep').innerHTML = '<tr><th>선수</th><th>공격 점유(USG%)</th><th>eFG%</th><th>TS%</th><th>3점 시도 비중</th><th>자유투 유도</th><th>도움/실책</th></tr>' +
-    deep.map(p=>`<tr><td>${esc(p.name)}</td>${[p.usg,p.efg,p.ts,p.three,p.ftr].map(v=>`<td>${v.toFixed(1)}</td>`).join('')}<td>${p.at.toFixed(1)}</td></tr>`).join('');
-  const q = deep.filter(p=>p.mpg>=10); if(!q.length) return;
-  const scale = (k,a,b) => { const v = q.map(p=>p[k]), lo = Math.min(...v), hi = Math.max(...v); return x => hi>lo ? a+(x-lo)/(hi-lo)*(b-a) : (a+b)/2; };
-  const x = scale('usg',40,500), y = scale('ts',320,30), mx = x(avg(q.map(p=>p.usg))), my = y(avg(q.map(p=>p.ts)));
-  $('quad').innerHTML = `<svg viewBox="0 0 600 350" style="width:100%;min-width:480px" fill="var(--ink)" font-size="11"><path d="M${mx} 10V335M20 ${my}H580" stroke="var(--silver)" stroke-dasharray="4"/>` +
-    q.map(p=>`<circle cx="${x(p.usg)}" cy="${y(p.ts)}" r="5" fill="var(--blue)"/><text x="${x(p.usg)+8}" y="${y(p.ts)+4}">${esc(p.name.split(' ').slice(1).join(' ')||p.name)}</text>`).join('') +
-    '<text x="500" y="346">공 점유 많음</text><text x="4" y="16">효율 높음</text></svg>';
+  const base = { efg:100*div(us.fgm+.5*us.tpm,us.fga), ts:100*div(us.pts,2*(us.fga+.44*us.fta)), ftr:100*div(us.fta,us.fga), at:div(sum(games.flatMap(g=>g.players),'ast'),us.to) };
+  const enough = p => p.gp>=5 && p.mpg>=10;
+  const cell = (p,k) => `<td class="${enough(p) && p[k]<base[k] ? 'bad':''}">${p[k].toFixed(1)}</td>`;
+  $('deep').innerHTML = '<tr><th>선수</th><th>경기</th><th>공격 점유(USG%)</th><th>eFG%</th><th>TS%</th><th>3점 시도 비중</th><th>자유투 유도</th><th>도움/실책</th></tr>' +
+    deep.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.gp}</td><td>${p.usg.toFixed(1)}</td>${cell(p,'efg')}${cell(p,'ts')}<td>${p.three.toFixed(1)}</td>${cell(p,'ftr')}${cell(p,'at')}</tr>`).join('') +
+    `<tr class="me"><td>팀 평균</td><td>${games.length}</td><td>-</td><td>${base.efg.toFixed(1)}</td><td>${base.ts.toFixed(1)}</td><td>${(100*div(us.tpa,us.fga)).toFixed(1)}</td><td>${base.ftr.toFixed(1)}</td><td>${base.at.toFixed(1)}</td></tr>`;
+  $('proof').innerHTML = '<tr><th>선수</th><th>득점</th><th>야투 성공/시도</th><th>3점 성공/시도</th><th>자유투 시도</th><th>도움</th><th>실책</th></tr>' +
+    deep.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.p.pts}</td><td>${x.p.fgm}/${x.p.fga}</td><td>${x.p.tpm}/${x.p.tpa}</td><td>${x.p.fta}</td><td>${x.ast}</td><td>${x.p.to}</td></tr>`).join('');
+  quadrant(deep.filter(p=>p.mpg>=10), base);
+}
+function quadrant(q, base){
+  if(!q.length){ $('quad').textContent = '평균 10분 이상 뛴 선수가 없습니다.'; return; }
+  const mu = avg(q.map(p=>p.usg)), mt = base.ts;
+  const types = [['중심 득점원','많이 맡고 효율도 높음','var(--win)','공격을 계속 맡깁니다'],['효율형 조력자','적게 맡고 효율이 높음','var(--blue)','공격 기회를 조금 늘려볼 만합니다'],['과부하 주의','많이 맡지만 효율이 낮음','var(--loss)','슛 선택과 점유를 조정합니다'],['역할 재점검','적게 맡고 효율도 낮음','#8a7a55','맞는 역할을 다시 찾습니다']];
+  const type = p => p.ts>=mt ? (p.usg>=mu?0:1) : (p.usg>=mu?2:3);
+  const scale = (vals,a,b) => { const lo = Math.min(...vals)-2, hi = Math.max(...vals)+2; return v => a+(v-lo)/(hi-lo)*(b-a); };
+  const x = scale([...q.map(p=>p.usg),mu],50,575), y = scale([...q.map(p=>p.ts),mt],330,20), mx = x(mu), my = y(mt);
+  q = [...q].sort((a,b)=>type(a)-type(b) || b.usg-a.usg);
+  $('quad').innerHTML = `<svg viewBox="0 0 600 370" style="width:100%;min-width:520px" font-size="12" fill="var(--ink)">
+    <path d="M${mx} 20V330M50 ${my}H575" stroke="var(--silver)" stroke-dasharray="4"/><path d="M50 20V330H575" fill="none" stroke="var(--silver)"/>
+    <text x="570" y="34" text-anchor="end">중심 득점원</text><text x="56" y="34">효율형 조력자</text><text x="570" y="322" text-anchor="end">과부하 주의</text><text x="56" y="322">역할 재점검</text>
+    <text x="300" y="362" text-anchor="middle">공격 점유(USG%), 평균 ${mu.toFixed(1)}</text><text transform="translate(14 175) rotate(-90)" text-anchor="middle">슛 효율(TS%), 팀 ${mt.toFixed(1)}</text>` +
+    q.map((p,i)=>`<circle cx="${x(p.usg)}" cy="${y(p.ts)}" r="11" fill="${types[type(p)][2]}"><title>${esc(p.name)}</title></circle><text x="${x(p.usg)}" y="${y(p.ts)+4}" text-anchor="middle" style="fill:#fff">${i+1}</text>`).join('') + '</svg>' +
+    '<table><tr><th>번호·선수</th><th>유형</th><th>득점</th><th>USG%</th><th>TS%</th><th>팀 대비</th><th>해석</th></tr>' +
+    q.map((p,i)=>{ const t = types[type(p)], d = p.ts-mt; return `<tr><td>${i+1}. ${esc(p.name)}${p.gp<5?' (표본 적음)':''}</td><td style="text-align:left;color:${t[2]}">${t[0]}</td><td>${p.ppg.toFixed(1)}</td><td>${p.usg.toFixed(1)}</td><td>${p.ts.toFixed(1)}</td><td class="${d<0?'L':'W'}">${d>=0?'+':''}${d.toFixed(1)}</td><td style="text-align:left">${t[1]}. ${t[3]}</td></tr>`; }).join('') + '</table>';
 }
 function table(){
   list.sort((x,y)=> key==='name' || key==='pos' ? String(x[key]).localeCompare(String(y[key])) : key==='form' ? avg(y.form)-avg(x.form) : y[key]-x[key]);
