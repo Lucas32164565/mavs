@@ -27,6 +27,9 @@ svg{vertical-align:middle}
 .bad{color:var(--loss);font-weight:600;background:rgba(179,54,44,.12)}
 details{margin:8px 0}summary{cursor:pointer;font-weight:600}
 #recent td,#next td,#west td:nth-child(2),#west th:nth-child(2){text-align:left}
+button[aria-pressed]{font:inherit;padding:8px 14px;border:1px solid var(--blue);background:var(--card);color:var(--ink);cursor:pointer}button[aria-pressed=true]{background:#00538c;color:#fff}button:disabled{opacity:.4}
+nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;background:var(--bg);padding:10px 0}nav button{flex:1}
+.panel h2{margin-top:22px}.box{max-height:70vh;overflow:auto}
 .me{font-weight:600;background:rgba(0,83,140,.18)}
 .face{width:40px;height:30px;object-fit:cover;vertical-align:middle;margin-right:8px}
 .logo{width:28px;height:28px;vertical-align:middle;margin-right:6px}
@@ -42,6 +45,8 @@ h1 .logo{width:44px;height:44px}
 <p id="stamp">자료를 불러오는 중입니다.</p>
 <div id="app" hidden>
   <section class="cover" id="cover"></section>
+  <h2>전체 선수 명단</h2><div class="box"><table id="squad"></table></div>
+  <p>빨간색은 ESPN에 부상 정보가 올라온 선수입니다. 실제 발표보다 늦을 수 있습니다.</p>
   <h2>선수 분석판</h2>
   <div class="box"><table id="players"></table></div>
   <p>평균 기록이며 제목을 누르면 정렬됩니다. 슛 효율은 3점슛과 자유투까지 반영한 득점 효율(TS%)입니다.</p>
@@ -53,15 +58,15 @@ h1 .logo{width:44px;height:44px}
   <h2>경기별 출전 명단</h2><div class="box"><select id="game" aria-label="경기 선택"></select><table id="roster"></table></div>
   <h2>서부 콘퍼런스 순위</h2><div class="box"><table id="west"></table></div>
   <h2>팀 진단</h2><div class="box"><table id="team"></table></div>
-  <p>리그 순위가 아니라, 댈러스가 치른 경기에서 상대 팀과 비교한 값입니다. 보완 방향은 정해 둔 참고 문구입니다.</p>
-  <h2>선수 심화 지표</h2><div class="box"><table id="deep"></table></div>
-  <p>빨간색은 팀 평균보다 낮은 값입니다. 5경기 이상, 평균 10분 이상 뛴 선수만 표시합니다.</p>
+  <p>리그 순위가 아니라, 댈러스가 치른 경기에서 상대 팀과 비교한 값입니다. 차이가 상대 값의 3% 이내면 비슷으로 봅니다. 보완 방향은 정해 둔 참고 문구입니다.</p>
+  <h2>선수 심화 지표</h2><p>비교 기준 <button id="bn">NBA 평균</button> <button id="bt">댈러스 평균</button> <span id="note"></span></p><div class="box"><table id="deep"></table></div>
+  <p>빨간색은 선택한 기준보다 낮은 값입니다. 아래 점 그림의 효율 기준선도 함께 바뀝니다. 5경기 이상, 평균 10분 이상 뛴 선수만 표시합니다.</p>
   <details><summary>계산식과 근거</summary>
     <p>USG% = 100 × (야투 시도 + 0.44×자유투 시도 + 실책) × (팀 출전시간÷5) ÷ (선수 출전시간 × 팀의 같은 합계)<br>eFG% = (야투 성공 + 0.5×3점 성공) ÷ 야투 시도<br>TS% = 득점 ÷ (2 × (야투 시도 + 0.44×자유투 시도))<br>3점 시도 비중 = 3점 시도 ÷ 야투 시도, 자유투 유도 = 자유투 시도 ÷ 야투 시도</p>
     <p>출처: <a href="https://www.basketball-reference.com/about/glossary.html">Basketball-Reference 용어집</a>. 0.44는 추정 계수입니다. 출전시간이 분 단위 자료라 공식 기록과 조금 다를 수 있습니다.</p></details>
   <details><summary>검산용 누적 원자료</summary><div style="overflow-x:auto"><table id="proof"></table></div></details>
   <h2>공 점유와 효율</h2><div class="box" id="quad"></div>
-  <p>가로 기준선은 팀 TS%, 세로 기준선은 표시된 선수의 평균 USG%입니다. 평균 10분 이상 선수만 표시합니다. 해석은 공격 기록만 본 참고 문구입니다.</p>
+  <p>가로 기준선은 선택한 평균 TS%, 세로 기준선은 표시된 선수의 평균 USG%입니다. 평균 10분 이상 선수만 표시합니다. 해석은 공격 기록만 본 참고 문구입니다.</p>
   <h2>다음 경기 (한국 시간)</h2><div class="box"><table id="next"></table></div>
 </div>
 </main>
@@ -95,9 +100,12 @@ function show(p,k){
 }
 const sum = (a,k) => a.reduce((x,y)=>x+(y[k]||0),0);
 const div = (a,b) => b ? a/b : 0;
-const tot = a => Object.fromEntries(['pts','fgm','fga','tpm','tpa','ftm','fta','oreb','dreb','to','min'].map(k=>[k,sum(a,k)]));
+const tot = a => Object.fromEntries(['pts','fgm','fga','tpm','tpa','ftm','fta','oreb','dreb','to','min','ast','stl','blk'].map(k=>[k,sum(a,k)]));
 const plays = t => t.fga + .44*t.fta + t.to;
 function extra(d){
+  const state = {'Out':'결장','Day-To-Day':'당일 결정','Questionable':'출전 불투명','Doubtful':'출전 어려움','Probable':'출전 유력'};
+  $('squad').innerHTML = (d.squad||[]).length ? '<tr><th>선수</th><th>등번호</th><th>포지션</th><th>몸 상태</th></tr>' +
+    d.squad.map(p=>`<tr><td>${face(p.id)}${esc(p.name)}</td><td>${esc(p.no)}</td><td>${pos(p.pos)}</td><td class="${p.injury?'bad':''}">${p.injury ? esc(state[p.injury]||p.injury) : '부상 정보 없음'}</td></tr>`).join('') : '<tr><td>명단 자료를 받지 못했습니다.</td></tr>';
   $('west').innerHTML = (d.west||[]).length ? '<tr><th>순위</th><th>팀</th><th>승</th><th>패</th><th>승률</th><th>승차</th></tr>' +
     d.west.map((t,i)=>`<tr class="${t.abbr==='DAL'?'me':''}"><td>${i+1}</td><td>${logo(t.abbr)}${esc(t.team)}</td><td>${esc(t.w)}</td><td>${esc(t.l)}</td><td>${esc(t.pct)}</td><td>${esc(t.gb)}</td></tr>`).join('') : '<tr><td>순위 자료가 없습니다.</td></tr>';
   const games = d.games.filter(g=>g.players.length);
@@ -108,26 +116,38 @@ function extra(d){
       `<tr class="me"><td colspan="6">${t}</td></tr>` + g.players.filter(p=>p.starter===s).map(p=>`<tr><td>${face(p.id)}${esc(p.name)}</td><td>${pos(p.pos)}</td><td>${p.min}</td><td>${p.pts}</td><td>${p.reb}</td><td>${p.ast}</td></tr>`).join('')).join(''); };
   $('game').onchange = roster; roster();
   const us = tot(games.flatMap(g=>g.players)), them = tot(games.map(g=>g.ot));
-  const stat = (a,b) => { const poss = plays(a)-a.oreb; return [100*div(a.pts,poss), 100*div(a.fgm+.5*a.tpm,a.fga), 100*div(a.to,plays(a)), 100*div(a.oreb,a.oreb+b.dreb), 100*div(a.fta,a.fga)]; };
+  const stat = (a,b) => { const poss = plays(a)-a.oreb, pct = (x,y) => 100*div(x,y);
+    return [pct(a.pts,poss), pct(b.pts,plays(b)-b.oreb), pct(a.fgm+.5*a.tpm,a.fga), pct(a.tpm,a.tpa), pct(a.tpa,a.fga), pct(a.ftm,a.fta), pct(a.fta,a.fga),
+      pct(a.to,plays(a)), pct(a.oreb,a.oreb+b.dreb), pct(a.dreb,a.dreb+b.oreb), pct(a.ast,a.fgm), pct(a.stl,poss), pct(a.blk,b.fga-b.tpa)]; };
+  const judge = (x,y,dir) => { const r = div(x-y,y)*dir; return r>.03 ? ['강점','W'] : r<-.03 ? ['약점','bad'] : ['비슷','']; };
   const A = stat(us,them), B = stat(them,us);
-  const rows = [['100번 공격당 득점',1,'득점 루트를 주전·후보에 나눕니다','볼을 나눠 가질 가드'],['슛 효율(eFG%)',1,'3점과 골밑 시도를 늘립니다','외곽 슈터'],['실책 비율',-1,'볼 운반 역할을 재배치합니다','안정적인 보조 가드'],['공격 리바운드 비율',1,'큰 선수 조합을 시험합니다','리바운드형 빅맨'],['자유투 유도 비율',1,'골밑 돌파 비중을 늘립니다','돌파형 윙']];
-  $('team').innerHTML = '<tr><th>항목</th><th>댈러스</th><th>상대</th><th>판정</th><th>내부 대안</th><th>외부 영입 유형</th></tr>' + rows.map(([n,dir,inn,out],i)=>{
-    const good = (A[i]-B[i])*dir >= 0;
-    return `<tr><td>${n}</td><td>${A[i].toFixed(1)}</td><td>${B[i].toFixed(1)}</td><td class="${good?'W':'L'}">${good?'강점':'약점'}</td><td>${good?'유지':inn}</td><td>${good?'-':out}</td></tr>`; }).join('');
+  const lost = games.filter(g=>g.us<g.them), lu = tot(lost.flatMap(g=>g.players)), lt = tot(lost.map(g=>g.ot));
+  const L = stat(lu,lt), M = stat(lt,lu);
+  const rows = [['100번 공격당 득점',1,'득점 루트를 나눕니다','득점 창출 가드'],['100번 수비당 실점',-1,'수비 조합을 바꿔봅니다','윙 수비수'],['슛 효율(eFG%)',1,'3점과 골밑 시도를 늘립니다','외곽 슈터'],['3점 성공률',1,'열린 기회를 만드는 배치를 씁니다','3점 슈터'],['3점 시도 비중',1,'코너에 슈터를 배치합니다','슈팅 윙'],['자유투 성공률',1,'접전 때 투입 선수를 조정합니다','-'],['자유투 유도 비율',1,'골밑 돌파를 늘립니다','돌파형 윙'],['실책 비율',-1,'볼 운반 역할을 조정합니다','보조 가드'],['공격 리바운드 비율',1,'큰 선수 조합을 시험합니다','리바운드형 빅맨'],['수비 리바운드 비율',1,'전원 박스아웃을 강조합니다','수비형 빅맨'],['도움 비율',1,'패스 횟수를 늘립니다','패스형 가드'],['스틸 비율',1,'압박 수비 시간을 늘립니다','압박형 가드'],['블록 비율',1,'골밑 수비 위치를 조정합니다','림 보호 빅맨']];
+  $('team').innerHTML = `<caption style="text-align:left">${games.length}경기 ${games.length-lost.length}승 ${lost.length}패 기준</caption><tr><th>항목</th><th>댈러스</th><th>상대</th><th>전체 판정</th><th>진 경기 판정</th><th>내부 대안</th><th>외부 영입 유형</th></tr>` +
+    rows.map(([n,dir,inn,out],i)=>{ const t = judge(A[i],B[i],dir), l = lost.length ? judge(L[i],M[i],dir) : ['-','']; const weak = t[0]==='약점' || l[0]==='약점';
+      return `<tr><td>${n}</td><td>${A[i].toFixed(1)}</td><td>${B[i].toFixed(1)}</td><td class="${t[1]}">${t[0]}</td><td class="${l[1]}">${l[0]}</td><td>${weak?inn:'-'}</td><td>${weak?out:'-'}</td></tr>`; }).join('');
   const by = {};
   games.forEach(g=>{ const t = tot(g.players); g.players.forEach(p=>(by[p.name] ??= []).push({p,t})); });
   const deep = Object.entries(by).map(([name,l])=>{ const p = tot(l.map(x=>x.p)), ast = sum(l.map(x=>x.p),'ast');
     return {name, gp:l.length, p, ast, ppg:p.pts/l.length, mpg:p.min/l.length, usg:100*div(l.reduce((s,x)=>s+plays(x.p)*x.t.min/5,0), l.reduce((s,x)=>s+x.p.min*plays(x.t),0)),
       ts:100*div(p.pts,2*(p.fga+.44*p.fta)), efg:100*div(p.fgm+.5*p.tpm,p.fga), three:100*div(p.tpa,p.fga), ftr:100*div(p.fta,p.fga), at:div(ast,p.to)}; }).sort((a,b)=>b.usg-a.usg);
-  const base = { efg:100*div(us.fgm+.5*us.tpm,us.fga), ts:100*div(us.pts,2*(us.fga+.44*us.fta)), ftr:100*div(us.fta,us.fga), at:div(sum(games.flatMap(g=>g.players),'ast'),us.to) };
+  const mine = { label:'댈러스 평균', three:100*div(us.tpa,us.fga), efg:100*div(us.fgm+.5*us.tpm,us.fga), ts:100*div(us.pts,2*(us.fga+.44*us.fta)), ftr:100*div(us.fta,us.fga), at:div(sum(games.flatMap(g=>g.players),'ast'),us.to) };
+  const draw = base => {
   const enough = p => p.gp>=5 && p.mpg>=10;
   const cell = (p,k) => `<td class="${enough(p) && p[k]<base[k] ? 'bad':''}">${p[k].toFixed(1)}</td>`;
   $('deep').innerHTML = '<tr><th>선수</th><th>경기</th><th>공격 점유(USG%)</th><th>eFG%</th><th>TS%</th><th>3점 시도 비중</th><th>자유투 유도</th><th>도움/실책</th></tr>' +
     deep.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.gp}</td><td>${p.usg.toFixed(1)}</td>${cell(p,'efg')}${cell(p,'ts')}<td>${p.three.toFixed(1)}</td>${cell(p,'ftr')}${cell(p,'at')}</tr>`).join('') +
-    `<tr class="me"><td>팀 평균</td><td>${games.length}</td><td>-</td><td>${base.efg.toFixed(1)}</td><td>${base.ts.toFixed(1)}</td><td>${(100*div(us.tpa,us.fga)).toFixed(1)}</td><td>${base.ftr.toFixed(1)}</td><td>${base.at.toFixed(1)}</td></tr>`;
+    `<tr class="me"><td>${base.label}</td><td>-</td><td>-</td><td>${base.efg.toFixed(1)}</td><td>${base.ts.toFixed(1)}</td><td>${base.three.toFixed(1)}</td><td>${base.ftr.toFixed(1)}</td><td>${base.at.toFixed(1)}</td></tr>`;
   $('proof').innerHTML = '<tr><th>선수</th><th>득점</th><th>야투 성공/시도</th><th>3점 성공/시도</th><th>자유투 시도</th><th>도움</th><th>실책</th></tr>' +
     deep.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.p.pts}</td><td>${x.p.fgm}/${x.p.fga}</td><td>${x.p.tpm}/${x.p.tpa}</td><td>${x.p.fta}</td><td>${x.ast}</td><td>${x.p.to}</td></tr>`).join('');
   quadrant(deep.filter(p=>p.mpg>=10), base);
+  };
+  const pick = nba => { draw(nba ? {...d.league, label:'NBA 평균'} : mine); $('bt').setAttribute('aria-pressed', !nba); $('bn').setAttribute('aria-pressed', nba); };
+  $('bt').onclick = () => pick(false); $('bn').onclick = () => pick(true);
+  $('bn').disabled = !d.league;
+  $('note').textContent = d.league ? '' : 'NBA 평균 자료를 받지 못해 댈러스 평균만 볼 수 있습니다.';
+  pick(!!d.league);
 }
 function quadrant(q, base){
   if(!q.length){ $('quad').textContent = '평균 10분 이상 뛴 선수가 없습니다.'; return; }
@@ -140,9 +160,9 @@ function quadrant(q, base){
   $('quad').innerHTML = `<svg viewBox="0 0 600 370" style="width:100%;min-width:520px" font-size="12" fill="var(--ink)">
     <path d="M${mx} 20V330M50 ${my}H575" stroke="var(--silver)" stroke-dasharray="4"/><path d="M50 20V330H575" fill="none" stroke="var(--silver)"/>
     <text x="570" y="34" text-anchor="end">중심 득점원</text><text x="56" y="34">효율형 조력자</text><text x="570" y="322" text-anchor="end">과부하 주의</text><text x="56" y="322">역할 재점검</text>
-    <text x="300" y="362" text-anchor="middle">공격 점유(USG%), 평균 ${mu.toFixed(1)}</text><text transform="translate(14 175) rotate(-90)" text-anchor="middle">슛 효율(TS%), 팀 ${mt.toFixed(1)}</text>` +
+    <text x="300" y="362" text-anchor="middle">공격 점유(USG%), 평균 ${mu.toFixed(1)}</text><text transform="translate(14 175) rotate(-90)" text-anchor="middle">슛 효율(TS%), ${base.label} ${mt.toFixed(1)}</text>` +
     q.map((p,i)=>`<circle cx="${x(p.usg)}" cy="${y(p.ts)}" r="11" fill="${types[type(p)][2]}"><title>${esc(p.name)}</title></circle><text x="${x(p.usg)}" y="${y(p.ts)+4}" text-anchor="middle" style="fill:#fff">${i+1}</text>`).join('') + '</svg>' +
-    '<table><tr><th>번호·선수</th><th>유형</th><th>득점</th><th>USG%</th><th>TS%</th><th>팀 대비</th><th>해석</th></tr>' +
+    '<table><tr><th>번호·선수</th><th>유형</th><th>득점</th><th>USG%</th><th>TS%</th><th>평균 대비</th><th>해석</th></tr>' +
     q.map((p,i)=>{ const t = types[type(p)], d = p.ts-mt; return `<tr><td>${i+1}. ${esc(p.name)}${p.gp<5?' (표본 적음)':''}</td><td style="text-align:left;color:${t[2]}">${t[0]}</td><td>${p.ppg.toFixed(1)}</td><td>${p.usg.toFixed(1)}</td><td>${p.ts.toFixed(1)}</td><td class="${d<0?'L':'W'}">${d>=0?'+':''}${d.toFixed(1)}</td><td style="text-align:left">${t[1]}. ${t[3]}</td></tr>`; }).join('') + '</table>';
 }
 function table(){
@@ -156,6 +176,24 @@ function compare(){
 }
 $('players').onclick = e => { const k = e.target.dataset.k; if(k){ key = k; table(); } };
 
+const TABS = {'홈':['최근 경기','다음 경기','서부'], '선수':['선수 분석판','선수 비교','전체 선수','경기별'], '분석':['팀 진단','선수 심화','공 점유']};
+(function tabs(){
+  const app = $('app'), groups = [];
+  let cur;
+  [...app.children].forEach(el => { if(el.tagName==='H2') groups.push(cur=[el]); else if(cur && el.id!=='cover') cur.push(el); });
+  const nav = document.createElement('nav'), panels = [];
+  const open = i => panels.forEach((p,j) => { p.hidden = i!==j; nav.children[j].setAttribute('aria-pressed', i===j); });
+  app.prepend(nav);
+  Object.entries(TABS).forEach(([name, titles], i) => {
+    const btn = document.createElement('button'), panel = document.createElement('div');
+    btn.textContent = name; btn.onclick = () => { open(i); scrollTo(0,0); }; nav.append(btn);
+    panel.className = 'panel';
+    if(!i) panel.append($('cover'));
+    titles.forEach(t => groups.filter(g => g[0].textContent.startsWith(t)).forEach(g => panel.append(...g)));
+    app.append(panel); panels.push(panel);
+  });
+  open(0);
+})();
 fetch('data.json', {cache:'no-store'}).then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => {
   $('stamp').textContent = '마지막 갱신: ' + day(d.updated, {dateStyle:'medium', timeStyle:'short'});
   $('next').innerHTML = d.upcoming.map(g=>`<tr><td>${day(g.date,{month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${g.home?'홈':'원정'}</td><td>${logo(g.abbr)}${esc(g.opp)}</td></tr>`).join('') || '<tr><td>예정된 경기가 없습니다.</td></tr>';

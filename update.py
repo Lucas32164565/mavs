@@ -44,7 +44,7 @@ for g in games:
         for a in st["athletes"]:
             if a.get("didNotPlay") or not a.get("stats"): continue
             r = dict(zip(labels, a["stats"]))
-            d = {k.lower(): num(r.get(k)) for k in ("PTS","REB","AST","TO","OREB","DREB")}
+            d = {k.lower(): num(r.get(k)) for k in ("PTS","REB","AST","TO","OREB","DREB","STL","BLK")}
             for k, n in (("FG","fg"), ("3PT","tp"), ("FT","ft")):
                 m = (str(r.get(k, "0-0")).split("-") + ["0"])[:2]
                 d[n+"m"], d[n+"a"] = num(m[0]), num(m[1])
@@ -76,7 +76,38 @@ except Exception as err:
 if games and not any(g["players"] for g in games):
     raise SystemExit("선수 기록을 읽지 못했습니다. ESPN 자료 형식을 확인하세요.")
 
+league = None
+try:
+    keys = ["points","fieldGoalsMade","fieldGoalsAttempted","threePointFieldGoalsMade",
+            "threePointFieldGoalsAttempted","freeThrowsAttempted","assists","turnovers"]
+    total = dict.fromkeys(keys, 0.0)
+    for t in get("/teams")["sports"][0]["leagues"][0]["teams"]:
+        cats = get("/teams/%s/statistics" % t["team"]["id"])["results"]["stats"]["categories"]
+        v = {x["name"]: num(x.get("value")) for c in cats for x in c["stats"]}
+        for k in keys:
+            n = v.get("avg" + k[0].upper() + k[1:]) or v.get(k)
+            if not n: raise ValueError("항목 없음: " + k)
+            total[k] += n
+    pts, fgm, fga, tpm, tpa, fta, ast, to = (total[k] for k in keys)
+    league = {"efg": 100*(fgm+.5*tpm)/fga, "ts": 100*pts/(2*(fga+.44*fta)),
+              "ftr": 100*fta/fga, "at": ast/to, "three": 100*tpa/fga}
+    if not 35 < league["ts"] < 75: raise ValueError("평균값이 비정상입니다")
+except Exception as err:
+    league = None
+    print("NBA 평균을 읽지 못했습니다:", err)
+
+squad = []
+try:
+    items = get("/teams/6/roster")["athletes"]
+    for a in [x for g in items for x in g.get("items", [g])]:
+        inj = a.get("injuries") or []
+        squad.append({"id": a.get("id"), "name": a["displayName"], "no": a.get("jersey", "-"),
+                      "pos": (a.get("position") or {}).get("abbreviation", "-"),
+                      "injury": inj[0].get("status", "부상") if inj else ""})
+except Exception as err:
+    print("전체 명단을 읽지 못했습니다:", err)
+
 with open("data.json", "w", encoding="utf-8") as f:
     json.dump({"updated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-               "games": games, "upcoming": upcoming[:5], "west": west}, f, ensure_ascii=False)
+               "games": games, "upcoming": upcoming[:5], "west": west, "league": league, "squad": squad}, f, ensure_ascii=False)
 print("완료:", len(games), "경기")
