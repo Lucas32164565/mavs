@@ -50,7 +50,8 @@ for g in games:
                 d[n+"m"], d[n+"a"] = num(m[0]), num(m[1])
             d["min"] = minutes(r.get("MIN"))
             if dal:
-                d.update(name=a["athlete"]["displayName"], id=a["athlete"].get("id"), starter=bool(a.get("starter")))
+                d.update(name=a["athlete"]["displayName"], id=a["athlete"].get("id"), starter=bool(a.get("starter")),
+                         pos=(a["athlete"].get("position") or {}).get("abbreviation", "-"))
                 g["players"].append(d)
             else:
                 for k, v in d.items(): g["ot"][k] = g["ot"].get(k, 0) + v

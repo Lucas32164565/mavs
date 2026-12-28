@@ -68,7 +68,9 @@ const yt = g => 'https://www.youtube.com/results?search_query=' + encodeURICompo
 const hide = 'onerror="this.remove()"';
 const logo = a => a ? `<img class="logo" src="https://a.espncdn.com/i/teamlogos/nba/500/${esc(a.toLowerCase())}.png" alt="" ${hide}>` : '';
 const face = id => id ? `<img class="face" src="https://a.espncdn.com/i/headshots/nba/players/full/${esc(id)}.png" alt="" ${hide}>` : '';
-const cols = [['name','선수'],['gp','경기'],['min','출전(분)'],['pts','득점'],['reb','리바운드'],['ast','도움'],['ts','슛 효율'],['form','최근 5경기 득점']];
+const POS = {G:'가드',F:'포워드',C:'센터',PG:'포인트가드',SG:'슈팅가드',SF:'스몰포워드',PF:'파워포워드'};
+const pos = v => esc(POS[v] || v || '-');
+const cols = [['name','선수'],['pos','포지션'],['gp','경기'],['min','출전(분)'],['pts','득점'],['reb','리바운드'],['ast','도움'],['ts','슛 효율'],['form','최근 5경기 득점']];
 let list = [], key = 'pts';
 
 function spark(v){
@@ -78,6 +80,7 @@ function spark(v){
 }
 function show(p,k){
   if(k==='name') return face(p.id) + esc(p.name);
+  if(k==='pos') return pos(p.pos);
   if(k==='gp') return p.gp;
   if(k==='ts') return p.ts.toFixed(1)+'%';
   if(k==='form') return spark(p.form);
@@ -94,8 +97,8 @@ function extra(d){
   if(!games.length) return;
   $('game').innerHTML = games.map((g,i)=>`<option value="${i}">${day(g.date)} ${esc(g.opp)}</option>`).reverse().join('');
   const roster = () => { const g = games[$('game').value];
-    $('roster').innerHTML = '<tr><th>선수</th><th>출전(분)</th><th>득점</th><th>리바운드</th><th>도움</th></tr>' + [['선발',true],['후보',false]].map(([t,s])=>
-      `<tr class="me"><td colspan="5">${t}</td></tr>` + g.players.filter(p=>p.starter===s).map(p=>`<tr><td>${face(p.id)}${esc(p.name)}</td><td>${p.min}</td><td>${p.pts}</td><td>${p.reb}</td><td>${p.ast}</td></tr>`).join('')).join(''); };
+    $('roster').innerHTML = '<tr><th>선수</th><th>포지션</th><th>출전(분)</th><th>득점</th><th>리바운드</th><th>도움</th></tr>' + [['선발',true],['후보',false]].map(([t,s])=>
+      `<tr class="me"><td colspan="6">${t}</td></tr>` + g.players.filter(p=>p.starter===s).map(p=>`<tr><td>${face(p.id)}${esc(p.name)}</td><td>${pos(p.pos)}</td><td>${p.min}</td><td>${p.pts}</td><td>${p.reb}</td><td>${p.ast}</td></tr>`).join('')).join(''); };
   $('game').onchange = roster; roster();
   const us = tot(games.flatMap(g=>g.players)), them = tot(games.map(g=>g.ot));
   const stat = (a,b) => { const poss = plays(a)-a.oreb; return [100*div(a.pts,poss), 100*div(a.fgm+.5*a.tpm,a.fga), 100*div(a.to,plays(a)), 100*div(a.oreb,a.oreb+b.dreb), 100*div(a.fta,a.fga)]; };
@@ -119,7 +122,7 @@ function extra(d){
     '<text x="500" y="346">공 점유 많음</text><text x="4" y="16">효율 높음</text></svg>';
 }
 function table(){
-  list.sort((x,y)=> key==='name' ? x.name.localeCompare(y.name) : key==='form' ? avg(y.form)-avg(x.form) : y[key]-x[key]);
+  list.sort((x,y)=> key==='name' || key==='pos' ? String(x[key]).localeCompare(String(y[key])) : key==='form' ? avg(y.form)-avg(x.form) : y[key]-x[key]);
   $('players').innerHTML = '<thead><tr>' + cols.map(([k,t])=>`<th><button data-k="${k}">${t}</button></th>`).join('') +
     '</tr></thead><tbody>' + list.map(p=>'<tr>'+cols.map(([k])=>`<td>${show(p,k)}</td>`).join('')+'</tr>').join('') + '</tbody>';
 }
@@ -147,7 +150,7 @@ fetch('data.json', {cache:'no-store'}).then(r => { if(!r.ok) throw 0; return r.j
   list = Object.entries(by).map(([name,g]) => {
     const m = k => avg(g.map(x=>x[k]));
     const tries = 2*(m('fga') + 0.44*m('fta'));
-    return {name, id:g.at(-1).id, gp:g.length, min:m('min'), pts:m('pts'), reb:m('reb'), ast:m('ast'), ts: tries ? m('pts')/tries*100 : 0, form:g.slice(-5).map(x=>x.pts)};
+    return {name, id:g.at(-1).id, pos:g.at(-1).pos, gp:g.length, min:m('min'), pts:m('pts'), reb:m('reb'), ast:m('ast'), ts: tries ? m('pts')/tries*100 : 0, form:g.slice(-5).map(x=>x.pts)};
   });
   table();
   $('a').innerHTML = $('b').innerHTML = list.map(p=>`<option>${esc(p.name)}</option>`).join('');
