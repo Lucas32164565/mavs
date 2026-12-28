@@ -24,6 +24,8 @@ th button{all:unset;cursor:pointer;font-weight:600}
 th button:focus-visible{outline:2px solid var(--blue)}
 select{font:inherit;padding:8px;background:var(--card);color:var(--ink);border:1px solid var(--silver);width:100%}
 svg{vertical-align:middle}
+#recent td,#next td,#west td:nth-child(2),#west th:nth-child(2){text-align:left}
+.me{font-weight:600;background:rgba(0,83,140,.18)}
 .face{width:40px;height:30px;object-fit:cover;vertical-align:middle;margin-right:8px}
 .logo{width:28px;height:28px;vertical-align:middle;margin-right:6px}
 .cover .logo{width:56px;height:56px}
@@ -46,6 +48,13 @@ h1 .logo{width:44px;height:44px}
     <table><thead><tr><th>항목</th><th><select id="a" aria-label="첫 번째 선수"></select></th><th><select id="b" aria-label="두 번째 선수"></select></th></tr></thead><tbody id="vs"></tbody></table>
   </div>
   <h2>최근 경기</h2><div class="box"><table id="recent"></table></div>
+  <h2>경기별 출전 명단</h2><div class="box"><select id="game" aria-label="경기 선택"></select><table id="roster"></table></div>
+  <h2>서부 콘퍼런스 순위</h2><div class="box"><table id="west"></table></div>
+  <h2>팀 진단</h2><div class="box"><table id="team"></table></div>
+  <p>리그 순위가 아니라, 댈러스가 치른 경기에서 상대 팀과 비교한 값입니다. 보완 방향은 정해 둔 참고 문구입니다.</p>
+  <h2>선수 심화 지표</h2><div class="box"><table id="deep"></table></div>
+  <h2>공 점유와 효율</h2><div class="box" id="quad"></div>
+  <p>오른쪽일수록 공격을 많이 맡고, 위쪽일수록 효율이 높습니다. 평균 10분 이상 선수만 표시합니다.</p>
   <h2>다음 경기 (한국 시간)</h2><div class="box"><table id="next"></table></div>
 </div>
 </main>
@@ -74,6 +83,41 @@ function show(p,k){
   if(k==='form') return spark(p.form);
   return p[k].toFixed(1);
 }
+const sum = (a,k) => a.reduce((x,y)=>x+(y[k]||0),0);
+const div = (a,b) => b ? a/b : 0;
+const tot = a => Object.fromEntries(['pts','fgm','fga','tpm','tpa','ftm','fta','oreb','dreb','to','min'].map(k=>[k,sum(a,k)]));
+const plays = t => t.fga + .44*t.fta + t.to;
+function extra(d){
+  $('west').innerHTML = (d.west||[]).length ? '<tr><th>순위</th><th>팀</th><th>승</th><th>패</th><th>승률</th><th>승차</th></tr>' +
+    d.west.map((t,i)=>`<tr class="${t.abbr==='DAL'?'me':''}"><td>${i+1}</td><td>${logo(t.abbr)}${esc(t.team)}</td><td>${esc(t.w)}</td><td>${esc(t.l)}</td><td>${esc(t.pct)}</td><td>${esc(t.gb)}</td></tr>`).join('') : '<tr><td>순위 자료가 없습니다.</td></tr>';
+  const games = d.games.filter(g=>g.players.length);
+  if(!games.length) return;
+  $('game').innerHTML = games.map((g,i)=>`<option value="${i}">${day(g.date)} ${esc(g.opp)}</option>`).reverse().join('');
+  const roster = () => { const g = games[$('game').value];
+    $('roster').innerHTML = '<tr><th>선수</th><th>출전(분)</th><th>득점</th><th>리바운드</th><th>도움</th></tr>' + [['선발',true],['후보',false]].map(([t,s])=>
+      `<tr class="me"><td colspan="5">${t}</td></tr>` + g.players.filter(p=>p.starter===s).map(p=>`<tr><td>${face(p.id)}${esc(p.name)}</td><td>${p.min}</td><td>${p.pts}</td><td>${p.reb}</td><td>${p.ast}</td></tr>`).join('')).join(''); };
+  $('game').onchange = roster; roster();
+  const us = tot(games.flatMap(g=>g.players)), them = tot(games.map(g=>g.ot));
+  const stat = (a,b) => { const poss = plays(a)-a.oreb; return [100*div(a.pts,poss), 100*div(a.fgm+.5*a.tpm,a.fga), 100*div(a.to,plays(a)), 100*div(a.oreb,a.oreb+b.dreb), 100*div(a.fta,a.fga)]; };
+  const A = stat(us,them), B = stat(them,us);
+  const rows = [['100번 공격당 득점',1,'득점 루트를 주전·후보에 나눕니다','볼을 나눠 가질 가드'],['슛 효율(eFG%)',1,'3점과 골밑 시도를 늘립니다','외곽 슈터'],['실책 비율',-1,'볼 운반 역할을 재배치합니다','안정적인 보조 가드'],['공격 리바운드 비율',1,'큰 선수 조합을 시험합니다','리바운드형 빅맨'],['자유투 유도 비율',1,'골밑 돌파 비중을 늘립니다','돌파형 윙']];
+  $('team').innerHTML = '<tr><th>항목</th><th>댈러스</th><th>상대</th><th>판정</th><th>내부 대안</th><th>외부 영입 유형</th></tr>' + rows.map(([n,dir,inn,out],i)=>{
+    const good = (A[i]-B[i])*dir >= 0;
+    return `<tr><td>${n}</td><td>${A[i].toFixed(1)}</td><td>${B[i].toFixed(1)}</td><td class="${good?'W':'L'}">${good?'강점':'약점'}</td><td>${good?'유지':inn}</td><td>${good?'-':out}</td></tr>`; }).join('');
+  const by = {};
+  games.forEach(g=>{ const t = tot(g.players); g.players.forEach(p=>(by[p.name] ??= []).push({p,t})); });
+  const deep = Object.entries(by).map(([name,l])=>{ const p = tot(l.map(x=>x.p)), ast = sum(l.map(x=>x.p),'ast');
+    return {name, mpg:p.min/l.length, usg:100*div(l.reduce((s,x)=>s+plays(x.p)*x.t.min/5,0), l.reduce((s,x)=>s+x.p.min*plays(x.t),0)),
+      ts:100*div(p.pts,2*(p.fga+.44*p.fta)), efg:100*div(p.fgm+.5*p.tpm,p.fga), three:100*div(p.tpa,p.fga), ftr:100*div(p.fta,p.fga), at:div(ast,p.to)}; }).sort((a,b)=>b.usg-a.usg);
+  $('deep').innerHTML = '<tr><th>선수</th><th>공격 점유(USG%)</th><th>eFG%</th><th>TS%</th><th>3점 시도 비중</th><th>자유투 유도</th><th>도움/실책</th></tr>' +
+    deep.map(p=>`<tr><td>${esc(p.name)}</td>${[p.usg,p.efg,p.ts,p.three,p.ftr].map(v=>`<td>${v.toFixed(1)}</td>`).join('')}<td>${p.at.toFixed(1)}</td></tr>`).join('');
+  const q = deep.filter(p=>p.mpg>=10); if(!q.length) return;
+  const scale = (k,a,b) => { const v = q.map(p=>p[k]), lo = Math.min(...v), hi = Math.max(...v); return x => hi>lo ? a+(x-lo)/(hi-lo)*(b-a) : (a+b)/2; };
+  const x = scale('usg',40,500), y = scale('ts',320,30), mx = x(avg(q.map(p=>p.usg))), my = y(avg(q.map(p=>p.ts)));
+  $('quad').innerHTML = `<svg viewBox="0 0 600 350" style="width:100%;min-width:480px" fill="var(--ink)" font-size="11"><path d="M${mx} 10V335M20 ${my}H580" stroke="var(--silver)" stroke-dasharray="4"/>` +
+    q.map(p=>`<circle cx="${x(p.usg)}" cy="${y(p.ts)}" r="5" fill="var(--blue)"/><text x="${x(p.usg)+8}" y="${y(p.ts)+4}">${esc(p.name.split(' ').slice(1).join(' ')||p.name)}</text>`).join('') +
+    '<text x="500" y="346">공 점유 많음</text><text x="4" y="16">효율 높음</text></svg>';
+}
 function table(){
   list.sort((x,y)=> key==='name' ? x.name.localeCompare(y.name) : key==='form' ? avg(y.form)-avg(x.form) : y[key]-x[key]);
   $('players').innerHTML = '<thead><tr>' + cols.map(([k,t])=>`<th><button data-k="${k}">${t}</button></th>`).join('') +
@@ -89,6 +133,7 @@ fetch('data.json', {cache:'no-store'}).then(r => { if(!r.ok) throw 0; return r.j
   $('stamp').textContent = '마지막 갱신: ' + day(d.updated, {dateStyle:'medium', timeStyle:'short'});
   $('next').innerHTML = d.upcoming.map(g=>`<tr><td>${day(g.date,{month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${g.home?'홈':'원정'}</td><td>${logo(g.abbr)}${esc(g.opp)}</td></tr>`).join('') || '<tr><td>예정된 경기가 없습니다.</td></tr>';
   $('app').hidden = false;
+  extra(d);
   const last = d.games.at(-1);
   if(!last){ $('cover').textContent = '아직 끝난 경기가 없습니다.'; return; }
   const score = p => p.pts + p.reb*1.2 + p.ast*1.5;
