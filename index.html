@@ -37,6 +37,22 @@ nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;background:var(--bg);pa
 .cover .face{width:160px;height:117px}
 h1 .logo{width:44px;height:44px}
 .W{color:var(--win)}.L{color:var(--loss)}
+@media(max-width:600px){
+main{padding:12px}h1{font-size:26px}h2{font-size:20px}.box{padding:8px}.cover{padding:18px}.cover a{display:block;text-align:center}
+th,td{padding:8px 4px;font-size:13px}button,select{min-height:44px}
+#recent,#next,#west,#recent td,#next td{white-space:normal}
+.face{width:32px;height:24px;margin-right:4px}.logo{width:20px;height:20px}
+.cards,.cards tbody,.cards thead,.cards caption{display:block;white-space:normal}
+.cards tr{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;border:1px solid var(--silver);padding:6px 10px;margin-bottom:10px}
+.cards tr:has(th){display:none}
+.cards td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:3px 0;text-align:right!important;font-size:14px}
+.cards td[data-l]::before{content:attr(data-l);text-align:left;opacity:.75;flex-shrink:0}
+.cards td:first-child{grid-column:1/-1;justify-content:flex-start;font-weight:600;font-size:15px;border-bottom:1px solid var(--silver);padding-bottom:6px}
+#players thead tr{display:flex;flex-wrap:wrap;gap:4px;border:0;padding:0}
+.cards td[colspan],.cards td[data-l^="최근"],.cards td[data-l="해석"],.cards td[data-l^="내부"],.cards td[data-l^="외부"]{grid-column:1/-1}
+#players th{border:1px solid var(--silver);padding:0}#players th button{display:block;padding:10px;min-height:0}
+#quad svg{min-width:0!important}#quad svg text{font-size:19px}#quad circle{r:16px}
+}
 </style>
 </head>
 <body>
@@ -194,6 +210,12 @@ const TABS = {'홈':['최근 경기','다음 경기','서부'], '선수':['선�
   });
   open(0);
 })();
+const label = () => document.querySelectorAll('#players,#squad,#roster,#team,#deep,#proof,#quad table').forEach(t => {
+  t.classList.add('cards');
+  const heads = [...(t.querySelector('th')?.parentElement.children || [])].map(c => c.textContent);
+  t.querySelectorAll('tr').forEach(r => [...r.children].forEach((c,i) => { if(i && c.tagName==='TD') c.dataset.l = heads[i] || ''; }));
+});
+new MutationObserver(label).observe($('app'), {childList:true, subtree:true});
 fetch('data.json', {cache:'no-store'}).then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => {
   $('stamp').textContent = '마지막 갱신: ' + day(d.updated, {dateStyle:'medium', timeStyle:'short'});
   $('next').innerHTML = d.upcoming.map(g=>`<tr><td>${day(g.date,{month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${g.home?'홈':'원정'}</td><td>${logo(g.abbr)}${esc(g.opp)}</td></tr>`).join('') || '<tr><td>예정된 경기가 없습니다.</td></tr>';
