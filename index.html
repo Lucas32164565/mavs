@@ -83,6 +83,7 @@ th,td{padding:8px 4px;font-size:13px}button,select{min-height:44px}
   <details><summary>검산용 누적 원자료</summary><div style="overflow-x:auto"><table id="proof"></table></div></details>
   <h2>공 점유와 효율</h2><div class="box" id="quad"></div>
   <p>가로 기준선은 선택한 평균 TS%, 세로 기준선은 표시된 선수의 평균 USG%입니다. 평균 10분 이상 선수만 표시합니다. 해석은 공격 기록만 본 참고 문구입니다.</p>
+  <h2>최종 분석 평가</h2><div class="box" id="final"></div>
   <h2>다음 경기 (한국 시간)</h2><div class="box"><table id="next"></table></div>
 </div>
 </main>
@@ -161,6 +162,27 @@ function extra(d){
   };
   const pick = nba => { draw(nba ? {...d.league, label:'NBA 평균'} : mine); $('bt').setAttribute('aria-pressed', !nba); $('bn').setAttribute('aria-pressed', nba); };
   $('bt').onclick = () => pick(false); $('bn').onclick = () => pick(true);
+  const net = g => { const a = tot(g.flatMap(x=>x.players)), b = tot(g.map(x=>x.ot)); return 100*div(a.pts,plays(a)-a.oreb) - 100*div(b.pts,plays(b)-b.oreb); };
+  const sign = v => (v>=0?'+':'')+v.toFixed(1), all = net(games), recent = net(games.slice(-5)), n = games.length;
+  const gaps = rows.map((r,i)=>({name:r[0], a:A[i], b:B[i], g:div(A[i]-B[i],B[i])*r[1], lose:lost.length ? div(L[i]-M[i],M[i])*r[1] : 0})).slice(2);
+  const text = x => `${x.name} ${x.a.toFixed(1)} (상대 ${x.b.toFixed(1)})`;
+  const top = (list) => list.slice(0,3).map(text).join(', ') || '3% 넘게 차이 나는 항목 없음';
+  const good = gaps.filter(x=>x.g>.03).sort((a,b)=>b.g-a.g), bad = gaps.filter(x=>x.g<-.03).sort((a,b)=>a.g-b.g);
+  const inLoss = [...gaps].filter(x=>x.lose<-.03).sort((a,b)=>a.lose-b.lose).slice(0,3).map(x=>x.name).join(', ');
+  const ts = d.league ? d.league.ts : mine.ts, core = deep.filter(p=>p.gp>=5 && p.mpg>=20);
+  const names = l => l.slice(0,3).map(p=>`${esc(p.name)} (TS ${p.ts.toFixed(1)}%)`).join(', ') || '해당 없음';
+  const out = (d.squad||[]).filter(p=>p.injury).map(p=>esc(p.name)).join(', ');
+  const items = [
+    ['종합', `${n}경기 ${n-lost.length}승 ${lost.length}패. 100번 공격 기준 득실 차 ${sign(all)}점으로, 상대보다 ${all>2?'우세합니다':all<-2?'열세입니다':'뚜렷한 우열이 없습니다'}.`],
+    ['최근 흐름', `최근 ${Math.min(n,5)}경기 득실 차 ${sign(recent)}점, 전체 대비 ${sign(recent-all)}점입니다.`],
+    ['강점', top(good)], ['약점', top(bad)],
+    ['패배 때 밀린 항목', lost.length ? inLoss || '3% 넘게 밀린 항목 없음' : '패배 경기 없음'],
+    [`주력 선수 중 효율 상위 (${d.league?'NBA':'댈러스'} 평균 ${ts.toFixed(1)}% 이상)`, names(core.filter(p=>p.ts>=ts).sort((a,b)=>b.ts-a.ts))],
+    ['주력 선수 중 효율 점검 (평균 미만)', names(core.filter(p=>p.ts<ts).sort((a,b)=>a.ts-b.ts))],
+    ['부상 표시 선수', out || '표시된 선수 없음'],
+    ['신뢰도', `${n<10?'낮음':n<25?'보통':'높음'} (${n}경기). 10경기 미만 낮음, 25경기 미만 보통으로 정한 기준입니다.`]];
+  $('final').innerHTML = items.map(([k,v])=>`<p><b>${k}</b><br>${v}</p>`).join('') +
+    '<p>위 평가는 경기 기록만으로 자동 계산합니다. 상대 수준, 일정 피로, 전술, 수비 위치는 반영하지 않았고, 수치 차이가 승패의 원인이라는 뜻은 아닙니다.</p>';
   $('bn').disabled = !d.league;
   $('note').textContent = d.league ? '' : 'NBA 평균 자료를 받지 못해 댈러스 평균만 볼 수 있습니다.';
   pick(!!d.league);
@@ -171,13 +193,19 @@ function quadrant(q, base){
   const types = [['중심 득점원','많이 맡고 효율도 높음','var(--win)','공격을 계속 맡깁니다'],['효율형 조력자','적게 맡고 효율이 높음','var(--blue)','공격 기회를 조금 늘려볼 만합니다'],['과부하 주의','많이 맡지만 효율이 낮음','var(--loss)','슛 선택과 점유를 조정합니다'],['역할 재점검','적게 맡고 효율도 낮음','#8a7a55','맞는 역할을 다시 찾습니다']];
   const type = p => p.ts>=mt ? (p.usg>=mu?0:1) : (p.usg>=mu?2:3);
   const scale = (vals,a,b) => { const lo = Math.min(...vals)-2, hi = Math.max(...vals)+2; return v => a+(v-lo)/(hi-lo)*(b-a); };
-  const x = scale([...q.map(p=>p.usg),mu],50,575), y = scale([...q.map(p=>p.ts),mt],330,20), mx = x(mu), my = y(mt);
+  const x = scale([...q.map(p=>p.usg),mu],50,575), H = window.innerWidth <= 600 ? 620 : 330, y = scale([...q.map(p=>p.ts),mt],H-25,45), mx = x(mu), my = y(mt);
   q = [...q].sort((a,b)=>type(a)-type(b) || b.usg-a.usg);
-  $('quad').innerHTML = `<svg viewBox="0 0 600 370" style="width:100%;min-width:520px" font-size="12" fill="var(--ink)">
-    <path d="M${mx} 20V330M50 ${my}H575" stroke="var(--silver)" stroke-dasharray="4"/><path d="M50 20V330H575" fill="none" stroke="var(--silver)"/>
-    <text x="570" y="34" text-anchor="end">중심 득점원</text><text x="56" y="34">효율형 조력자</text><text x="570" y="322" text-anchor="end">과부하 주의</text><text x="56" y="322">역할 재점검</text>
-    <text x="300" y="362" text-anchor="middle">공격 점유(USG%), 평균 ${mu.toFixed(1)}</text><text transform="translate(14 175) rotate(-90)" text-anchor="middle">슛 효율(TS%), ${base.label} ${mt.toFixed(1)}</text>` +
-    q.map((p,i)=>`<circle cx="${x(p.usg)}" cy="${y(p.ts)}" r="11" fill="${types[type(p)][2]}"><title>${esc(p.name)}</title></circle><text x="${x(p.usg)}" y="${y(p.ts)+4}" text-anchor="middle" style="fill:#fff">${i+1}</text>`).join('') + '</svg>' +
+  const mob = window.innerWidth <= 600, fs = mob ? 17 : 12, placed = [];
+  const tags = q.map((p,i) => { const parts = p.name.split(' '), text = `${i+1} ${parts.length>1 ? parts.slice(1).join(' ') : p.name}`;
+    const w = text.length*fs*.56, px = x(p.usg), left = px+16+w > 595, x0 = left ? px-16-w : px+16; return {i, text, x0, w, y:y(p.ts)+4, px, py:y(p.ts)}; });
+  [...tags].sort((a,b)=>a.y-b.y).forEach(t => { while(placed.some(o => Math.abs(o.y-t.y)<fs+1 && t.x0<o.x0+o.w && o.x0<t.x0+t.w)) t.y += 3; placed.push(t); });
+  const labels = tags.map(t => `<path d="M${t.px} ${t.py}L${t.x0 > t.px ? t.x0-2 : t.x0+t.w+2} ${t.y-4}" stroke="var(--silver)"/>`).join('');
+  const texts = tags.map(t => `<text x="${t.x0}" y="${t.y}" textLength="${t.w}" lengthAdjust="spacingAndGlyphs" style="paint-order:stroke;stroke:var(--card);stroke-width:3px">${esc(t.text)}</text>`).join('');
+  $('quad').innerHTML = `<svg viewBox="0 0 600 ${Math.max(H+40, ...tags.map(t=>t.y+8))}" style="width:100%;min-width:520px" font-size="12" fill="var(--ink)">
+    <path d="M${mx} 20V${H}M50 ${my}H575" stroke="var(--silver)" stroke-dasharray="4"/><path d="M50 20V${H}H575" fill="none" stroke="var(--silver)"/>
+    <text x="570" y="34" text-anchor="end">중심 득점원</text><text x="56" y="34">효율형 조력자</text><text x="570" y="${H-8}" text-anchor="end">과부하 주의</text><text x="56" y="${H-8}">역할 재점검</text>
+    <text x="300" y="${H+32}" text-anchor="middle">공격 점유(USG%), 평균 ${mu.toFixed(1)}</text><text transform="translate(18 ${H/2+10}) rotate(-90)" text-anchor="middle">슛 효율(TS%), ${base.label} ${mt.toFixed(1)}</text>` +
+    labels + q.map((p,i)=>`<circle cx="${x(p.usg)}" cy="${y(p.ts)}" r="11" fill="${types[type(p)][2]}"><title>${esc(p.name)}</title></circle><text x="${x(p.usg)}" y="${y(p.ts)+4}" text-anchor="middle" style="fill:#fff">${i+1}</text>`).join('') + texts + '</svg>' +
     '<table><tr><th>번호·선수</th><th>유형</th><th>득점</th><th>USG%</th><th>TS%</th><th>평균 대비</th><th>해석</th></tr>' +
     q.map((p,i)=>{ const t = types[type(p)], d = p.ts-mt; return `<tr><td>${i+1}. ${esc(p.name)}${p.gp<5?' (표본 적음)':''}</td><td style="text-align:left;color:${t[2]}">${t[0]}</td><td>${p.ppg.toFixed(1)}</td><td>${p.usg.toFixed(1)}</td><td>${p.ts.toFixed(1)}</td><td class="${d<0?'L':'W'}">${d>=0?'+':''}${d.toFixed(1)}</td><td style="text-align:left">${t[1]}. ${t[3]}</td></tr>`; }).join('') + '</table>';
 }
@@ -192,7 +220,7 @@ function compare(){
 }
 $('players').onclick = e => { const k = e.target.dataset.k; if(k){ key = k; table(); } };
 
-const TABS = {'홈':['최근 경기','다음 경기','서부'], '선수':['선수 분석판','선수 비교','전체 선수','경기별'], '분석':['팀 진단','선수 심화','공 점유']};
+const TABS = {'홈':['최근 경기','다음 경기','서부'], '선수':['전체 선수','선수 분석판','선수 비교','경기별'], '분석':['팀 진단','선수 심화','공 점유','최종']};
 (function tabs(){
   const app = $('app'), groups = [];
   let cur;
