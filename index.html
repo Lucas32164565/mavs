@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>댈러스 선수 분석실</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--ink:#0c1b33;--card:#fff;--blue:#00538c;--silver:#b8c4ca;--win:#0a7d52;--loss:#b3362c}
+@media(prefers-color-scheme:dark){:root{--bg:#081427;--ink:#e8eef5;--card:#10213d;--blue:#4ea8e0;--silver:#3a4d6b;--win:#4cc798;--loss:#ff8a7e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 'IBM Plex Sans KR',sans-serif}
+main{max-width:980px;margin:auto;padding:20px}
+h1,h2,.big{font-family:'Black Han Sans',sans-serif;font-weight:400;margin:0}
+h2{margin:36px 0 10px;font-size:24px}
+.cover{background:#00538c;color:#fff;padding:28px;border-bottom:8px solid #b8c4ca}
+.big{font-size:clamp(56px,14vw,128px);line-height:1.1}
+.cover a{display:inline-block;margin-top:14px;background:#fff;color:#00538c;padding:10px 18px;font-weight:600;text-decoration:none}
+.box{background:var(--card);padding:14px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--silver)}
+th:first-child,td:first-child{text-align:left}
+th button{all:unset;cursor:pointer;font-weight:600}
+th button:focus-visible{outline:2px solid var(--blue)}
+select{font:inherit;padding:8px;background:var(--card);color:var(--ink);border:1px solid var(--silver);width:100%}
+svg{vertical-align:middle}
+.W{color:var(--win)}.L{color:var(--loss)}
+</style>
+</head>
+<body>
+<main>
+<h1>댈러스 선수 분석실</h1>
+<p id="stamp">자료를 불러오는 중입니다.</p>
+<div id="app" hidden>
+  <section class="cover" id="cover"></section>
+  <h2>선수 분석판</h2>
+  <div class="box"><table id="players"></table></div>
+  <p>평균 기록이며 제목을 누르면 정렬됩니다. 슛 효율은 3점슛과 자유투까지 반영한 득점 효율(TS%)입니다.</p>
+  <h2>선수 비교</h2>
+  <div class="box">
+    <table><thead><tr><th>항목</th><th><select id="a" aria-label="첫 번째 선수"></select></th><th><select id="b" aria-label="두 번째 선수"></select></th></tr></thead><tbody id="vs"></tbody></table>
+  </div>
+  <h2>최근 경기</h2><div class="box"><table id="recent"></table></div>
+  <h2>다음 경기 (한국 시간)</h2><div class="box"><table id="next"></table></div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const day = (d, o={month:'long', day:'numeric', weekday:'short'}) => new Date(d).toLocaleString('ko-KR', {timeZone:'Asia/Seoul', ...o});
+const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+const yt = g => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(
+  `Mavericks ${g.opp} highlights ${new Date(g.date).toLocaleDateString('en-US',{timeZone:'America/Chicago',month:'long',day:'numeric',year:'numeric'})}`);
+const cols = [['name','선수'],['gp','경기'],['min','출전(분)'],['pts','득점'],['reb','리바운드'],['ast','도움'],['ts','슛 효율'],['form','최근 5경기 득점']];
+let list = [], key = 'pts';
+
+function spark(v){
+  const max = Math.max(...v, 1);
+  return `<svg width="80" height="24" role="img" aria-label="${v.join(', ')}점">` +
+    v.map((p,i)=>`<rect x="${i*16}" y="${24-p/max*22-1}" width="12" height="${p/max*22+1}" fill="var(--blue)"/>`).join('') + '</svg> ' + v.join(' ');
+}
+function show(p,k){
+  if(k==='name') return esc(p.name);
+  if(k==='gp') return p.gp;
+  if(k==='ts') return p.ts.toFixed(1)+'%';
+  if(k==='form') return spark(p.form);
+  return p[k].toFixed(1);
+}
+function table(){
+  list.sort((x,y)=> key==='name' ? x.name.localeCompare(y.name) : key==='form' ? avg(y.form)-avg(x.form) : y[key]-x[key]);
+  $('players').innerHTML = '<thead><tr>' + cols.map(([k,t])=>`<th><button data-k="${k}">${t}</button></th>`).join('') +
+    '</tr></thead><tbody>' + list.map(p=>'<tr>'+cols.map(([k])=>`<td>${show(p,k)}</td>`).join('')+'</tr>').join('') + '</tbody>';
+}
+function compare(){
+  const a = list.find(p=>p.name===$('a').value), b = list.find(p=>p.name===$('b').value);
+  $('vs').innerHTML = cols.slice(1).map(([k,t])=>`<tr><td>${t}</td><td>${show(a,k)}</td><td>${show(b,k)}</td></tr>`).join('');
+}
+$('players').onclick = e => { const k = e.target.dataset.k; if(k){ key = k; table(); } };
+
+fetch('data.json', {cache:'no-store'}).then(r => { if(!r.ok) throw 0; return r.json(); }).then(d => {
+  $('stamp').textContent = '마지막 갱신: ' + day(d.updated, {dateStyle:'medium', timeStyle:'short'});
+  $('next').innerHTML = d.upcoming.map(g=>`<tr><td>${day(g.date,{month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${g.home?'홈':'원정'}</td><td>${esc(g.opp)}</td></tr>`).join('') || '<tr><td>예정된 경기가 없습니다.</td></tr>';
+  $('app').hidden = false;
+  const last = d.games.at(-1);
+  if(!last){ $('cover').textContent = '아직 끝난 경기가 없습니다.'; return; }
+  const score = p => p.pts + p.reb*1.2 + p.ast*1.5;
+  const mvp = [...last.players].sort((a,b)=>score(b)-score(a))[0];
+  $('cover').innerHTML = `<div>${day(last.date)} ${last.home?'홈':'원정'} 경기, ${esc(last.opp)}</div>
+    <div class="big">${last.us} : ${last.them}</div><div>${last.us>last.them?'승리':'패배'}</div>` +
+    (mvp ? `<h2>${esc(mvp.name)}</h2><div>${mvp.pts}점, ${mvp.reb}리바운드, ${mvp.ast}도움</div>` : '') +
+    `<a href="${yt(last)}" target="_blank" rel="noopener">유튜브에서 하이라이트 찾기</a>`;
+  const by = {};
+  d.games.forEach(g => g.players.forEach(p => (by[p.name] ??= []).push(p)));
+  list = Object.entries(by).map(([name,g]) => {
+    const m = k => avg(g.map(x=>x[k]));
+    const tries = 2*(m('fga') + 0.44*m('fta'));
+    return {name, gp:g.length, min:m('min'), pts:m('pts'), reb:m('reb'), ast:m('ast'), ts: tries ? m('pts')/tries*100 : 0, form:g.slice(-5).map(x=>x.pts)};
+  });
+  table();
+  $('a').innerHTML = $('b').innerHTML = list.map(p=>`<option>${esc(p.name)}</option>`).join('');
+  if(list[1]) $('b').selectedIndex = 1;
+  if(list.length){ compare(); $('a').onchange = $('b').onchange = compare; }
+  $('recent').innerHTML = d.games.slice(-10).reverse().map(g=>`<tr><td>${day(g.date)}</td><td>${esc(g.opp)}</td><td class="${g.us>g.them?'W':'L'}">${g.us>g.them?'승':'패'} ${g.us}:${g.them}</td><td><a href="${yt(g)}" target="_blank" rel="noopener" style="color:var(--blue)">하이라이트</a></td></tr>`).join('');
+}).catch(()=>{ $('stamp').textContent = '자료를 불러오지 못했습니다. 사이트 주소로 접속했는지, GitHub Actions가 성공했는지 확인해 주세요.'; });
+</script>
+</body>
+</html>
