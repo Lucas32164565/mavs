@@ -37,10 +37,15 @@ nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;background:var(--bg);pa
 .cover .face{width:160px;height:117px}
 h1 .logo{width:44px;height:44px}
 .W{color:var(--win)}.L{color:var(--loss)}
+.spark-wrap{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.spark-values{display:inline-flex;align-items:center;gap:4px}
+.spark-score{display:inline-flex;align-items:center;justify-content:center;min-width:25px;padding:1px 5px;border:1px solid var(--silver);border-radius:5px;background:rgba(0,83,140,.07);font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums}
 @media(max-width:600px){
 main{padding:12px}h1{font-size:26px}h2{font-size:20px}.box{padding:8px}.cover{padding:18px}.cover a{display:block;text-align:center}
 th,td{padding:8px 4px;font-size:13px}button,select{min-height:44px}
 #recent,#next,#west,#recent td,#next td{white-space:normal}
+#recent td:last-child{white-space:nowrap}
+#recent td:last-child a{display:inline-block;white-space:nowrap;word-break:keep-all}
 .face{width:32px;height:24px;margin-right:4px}.logo{width:20px;height:20px}
 .cards,.cards tbody,.cards thead,.cards caption{display:block;white-space:normal}
 .cards tr{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;border:1px solid var(--silver);padding:6px 10px;margin-bottom:10px}
@@ -104,8 +109,9 @@ let list = [], key = 'pts';
 
 function spark(v){
   const max = Math.max(...v, 1);
-  return `<svg width="80" height="24" role="img" aria-label="${v.join(', ')}점">` +
-    v.map((p,i)=>`<rect x="${i*16}" y="${24-p/max*22-1}" width="12" height="${p/max*22+1}" fill="var(--blue)"/>`).join('') + '</svg> ' + v.join(' ');
+  const bars = v.map((p,i)=>`<rect x="${i*16}" y="${24-p/max*22-1}" width="12" height="${p/max*22+1}" fill="var(--blue)"/>`).join('');
+  const values = v.map(p=>`<span class="spark-score">${p}</span>`).join('');
+  return `<span class="spark-wrap"><svg width="80" height="24" role="img" aria-label="최근 5경기 득점: ${v.join(', ')}점">${bars}</svg><span class="spark-values" aria-label="경기별 득점">${values}</span></span>`;
 }
 function show(p,k){
   if(k==='name') return face(p.id) + esc(p.name);
@@ -195,12 +201,47 @@ function quadrant(q, base){
   const scale = (vals,a,b) => { const lo = Math.min(...vals)-2, hi = Math.max(...vals)+2; return v => a+(v-lo)/(hi-lo)*(b-a); };
   const x = scale([...q.map(p=>p.usg),mu],50,575), H = window.innerWidth <= 600 ? 620 : 330, y = scale([...q.map(p=>p.ts),mt],H-25,45), mx = x(mu), my = y(mt);
   q = [...q].sort((a,b)=>type(a)-type(b) || b.usg-a.usg);
-  const mob = window.innerWidth <= 600, fs = mob ? 17 : 12, placed = [];
-  const tags = q.map((p,i) => { const parts = p.name.split(' '), text = `${i+1} ${parts.length>1 ? parts.slice(1).join(' ') : p.name}`;
-    const w = text.length*fs*.56, px = x(p.usg), left = px+16+w > 595, x0 = left ? px-16-w : px+16; return {i, text, x0, w, y:y(p.ts)+4, px, py:y(p.ts)}; });
-  [...tags].sort((a,b)=>a.y-b.y).forEach(t => { while(placed.some(o => Math.abs(o.y-t.y)<fs+1 && t.x0<o.x0+o.w && o.x0<t.x0+t.w)) t.y += 3; placed.push(t); });
+  const mob = window.innerWidth <= 600, fs = mob ? 13 : 12;
+  // 점 안의 번호와 이름표가 서로 가리지 않도록 이름표 위치를 자동 배치합니다.
+  // 이름표에는 번호를 반복하지 않고, 점의 번호와 아래 표의 번호·선수 항목을 연결합니다.
+  const tags = q.map((p,i) => {
+    const text = p.name;
+    const w = [...text].reduce((n,ch)=>n + (/[가-힣一-龥]/.test(ch) ? fs : fs*.58),0);
+    return {i,text,w,px:x(p.usg),py:y(p.ts)};
+  });
+  const placed = [];
+  const overlaps = (a,b,pad=3) => a.x < b.x+b.w+pad && b.x < a.x+a.w+pad && a.y < b.y+b.h+pad && b.y < a.y+a.h+pad;
+  const hitsMarker = box => tags.some(t => {
+    const nx=Math.max(box.x,Math.min(t.px,box.x+box.w));
+    const ny=Math.max(box.y,Math.min(t.py,box.y+box.h));
+    return Math.hypot(t.px-nx,t.py-ny)<15;
+  });
+  [...tags].sort((a,b)=>a.py-b.py).forEach(t => {
+    let chosen = null;
+    const preferred = t.px > 310 ? ['left','right'] : ['right','left'];
+    const shifts = [0,...Array.from({length:12},(_,i)=>[(i+1)*14,-(i+1)*14]).flat()];
+    for(const dy of shifts){
+      for(const side of preferred){
+        const x0 = side==='right' ? t.px+18 : t.px-18-t.w;
+        const baseline = t.py+dy;
+        const box = {x:x0,y:baseline-fs,w:t.w,h:fs+4};
+        if(box.x<28 || box.x+box.w>592 || box.y<18 || box.y+box.h>H-4) continue;
+        if(hitsMarker(box) || placed.some(o=>overlaps(box,o,4))) continue;
+        chosen = {x0,y:baseline};
+        break;
+      }
+      if(chosen) break;
+    }
+    // 극도로 밀집한 경우에도 이름을 생략하지 않고, 화면 안에 배치합니다.
+    if(!chosen){
+      const side = preferred[0], x0 = side==='right' ? t.px+18 : t.px-18-t.w;
+      chosen = {x0:Math.max(28,Math.min(592-t.w,x0)),y:Math.max(24,Math.min(H-8,t.py))};
+    }
+    t.x0=chosen.x0; t.y=chosen.y;
+    placed.push({x:t.x0,y:t.y-fs,w:t.w,h:fs+4});
+  });
   const labels = tags.map(t => `<path d="M${t.px} ${t.py}L${t.x0 > t.px ? t.x0-2 : t.x0+t.w+2} ${t.y-4}" stroke="var(--silver)"/>`).join('');
-  const texts = tags.map(t => `<text x="${t.x0}" y="${t.y}" textLength="${t.w}" lengthAdjust="spacingAndGlyphs" style="paint-order:stroke;stroke:var(--card);stroke-width:3px">${esc(t.text)}</text>`).join('');
+  const texts = tags.map(t => `<text x="${t.x0}" y="${t.y}" textLength="${t.w}" lengthAdjust="spacingAndGlyphs" style="font-size:${fs}px;paint-order:stroke;stroke:var(--card);stroke-width:3px">${esc(t.text)}</text>`).join('');
   $('quad').innerHTML = `<svg viewBox="0 0 600 ${Math.max(H+40, ...tags.map(t=>t.y+8))}" style="width:100%;min-width:520px" font-size="12" fill="var(--ink)">
     <path d="M${mx} 20V${H}M50 ${my}H575" stroke="var(--silver)" stroke-dasharray="4"/><path d="M50 20V${H}H575" fill="none" stroke="var(--silver)"/>
     <text x="570" y="34" text-anchor="end">중심 득점원</text><text x="56" y="34">효율형 조력자</text><text x="570" y="${H-8}" text-anchor="end">과부하 주의</text><text x="56" y="${H-8}">역할 재점검</text>
